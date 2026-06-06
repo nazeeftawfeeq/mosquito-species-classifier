@@ -1,0 +1,67 @@
+{
+  "exp_name": "ensemble_unstratified",
+  "accuracy": 0.950076103500761,
+  "precision_macro": 0.8958533777178737,
+  "recall_macro": 0.7432245134275449,
+  "f1_macro": 0.7867176043283653,
+  "per_class_precision": {
+    "aedes_albopictus": 0.9512534818941504,
+    "aedes_aegypti": 0.9752066115702479,
+    "aedes_japonicus_koreicus": 0.9398496240601504,
+    "anopheles": 0.6,
+    "culiseta": 0.961038961038961,
+    "culex": 0.9477715877437326
+  },
+  "per_class_recall": {
+    "aedes_albopictus": 0.9862815884476535,
+    "aedes_aegypti": 0.9007633587786259,
+    "aedes_japonicus_koreicus": 0.6720430107526881,
+    "anopheles": 0.11538461538461539,
+    "culiseta": 0.7914438502673797,
+    "culex": 0.9934306569343065
+  },
+  "per_class_f1": {
+    "aedes_albopictus": 0.968450903934775,
+    "aedes_aegypti": 0.9365079365079365,
+    "aedes_japonicus_koreicus": 0.7836990595611285,
+    "anopheles": 0.1935483870967742,
+    "culiseta": 0.8680351906158358,
+    "culex": 0.970064148253742
+  },
+  "per_class_recall_ci": {
+    "aedes_albopictus": [
+      0.9805054151624548,
+      0.992057761732852
+    ],
+    "aedes_aegypti": [
+      0.8473282442748091,
+      0.9465648854961832
+    ],
+    "aedes_japonicus_koreicus": [
+      0.6021505376344086,
+      0.7419354838709677
+    ],
+    "anopheles": [
+      0.0,
+      0.23076923076923078
+    ],
+    "culiseta": [
+      0.732620320855615,
+      0.8502673796791443
+    ],
+    "culex": [
+      0.9890510948905109,
+      0.997080291970803
+    ]
+  },
+  "per_source_accuracy": {
+    "hf": 0.9269988412514485,
+    "amid": 0.9756254008980115
+  },
+  "model_params": 62308716,
+  "model_size_mb": 249.23,
+  "avg_epoch_time_s": 0.0,
+  "total_train_time_s": 0.0,
+  "best_epoch": 0,
+  "best_val_acc": 0.0
+}

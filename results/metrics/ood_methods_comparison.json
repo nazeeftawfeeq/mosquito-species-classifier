@@ -1,0 +1,28 @@
+{
+  "exp_name": "ood_methods_comparison",
+  "n_test": 3285,
+  "n_osl": 8261,
+  "energy_T": 1.0,
+  "methods": {
+    "msp": {
+      "auroc": 0.7867,
+      "fpr95": 0.7014
+    },
+    "maxlogit": {
+      "auroc": 0.7955,
+      "fpr95": 0.7218
+    },
+    "energy": {
+      "auroc": 0.7954,
+      "fpr95": 0.7215
+    },
+    "mahalanobis": {
+      "auroc": 0.7242,
+      "fpr95": 0.8037
+    },
+    "openmax": {
+      "auroc": 0.6916,
+      "fpr95": 0.8447
+    }
+  }
+}

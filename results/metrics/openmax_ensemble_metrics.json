@@ -1,0 +1,122 @@
+{
+  "exp_name": "openmax_ensemble",
+  "n_test": 3285,
+  "n_osl": 8261,
+  "auroc_openmax": 0.6916,
+  "fpr95_openmax": 0.8447,
+  "auroc_msp": 0.7867,
+  "fpr95_msp": 0.7014,
+  "default_threshold": 0.5,
+  "at_threshold": {
+    "test_rejection_rate": 0.0021,
+    "osl_detection_rate": 0.0105,
+    "f1_macro_accepted": 0.7905,
+    "anoph_recall_full": 0.2308,
+    "anoph_recall_accepted": 0.1364
+  },
+  "per_class_recall_full": {
+    "aedes_albopictus": 0.9856,
+    "aedes_aegypti": 0.8931,
+    "aedes_japonicus_koreicus": 0.6935,
+    "anopheles": 0.2308,
+    "culiseta": 0.7807,
+    "culex": 0.9934
+  },
+  "threshold_sweep": [
+    {
+      "tau": 0.05,
+      "test_rejection": 0.0104,
+      "osl_detection": 0.1023
+    },
+    {
+      "tau": 0.1,
+      "test_rejection": 0.0064,
+      "osl_detection": 0.0482
+    },
+    {
+      "tau": 0.15,
+      "test_rejection": 0.0049,
+      "osl_detection": 0.0286
+    },
+    {
+      "tau": 0.2,
+      "test_rejection": 0.004,
+      "osl_detection": 0.0223
+    },
+    {
+      "tau": 0.25,
+      "test_rejection": 0.0027,
+      "osl_detection": 0.0194
+    },
+    {
+      "tau": 0.3,
+      "test_rejection": 0.0024,
+      "osl_detection": 0.0171
+    },
+    {
+      "tau": 0.35,
+      "test_rejection": 0.0021,
+      "osl_detection": 0.015
+    },
+    {
+      "tau": 0.4,
+      "test_rejection": 0.0021,
+      "osl_detection": 0.0131
+    },
+    {
+      "tau": 0.45,
+      "test_rejection": 0.0021,
+      "osl_detection": 0.011
+    },
+    {
+      "tau": 0.5,
+      "test_rejection": 0.0021,
+      "osl_detection": 0.0105
+    },
+    {
+      "tau": 0.55,
+      "test_rejection": 0.0021,
+      "osl_detection": 0.0088
+    },
+    {
+      "tau": 0.6,
+      "test_rejection": 0.0018,
+      "osl_detection": 0.0074
+    },
+    {
+      "tau": 0.65,
+      "test_rejection": 0.0015,
+      "osl_detection": 0.0056
+    },
+    {
+      "tau": 0.7,
+      "test_rejection": 0.0012,
+      "osl_detection": 0.0048
+    },
+    {
+      "tau": 0.75,
+      "test_rejection": 0.0009,
+      "osl_detection": 0.0036
+    },
+    {
+      "tau": 0.8,
+      "test_rejection": 0.0003,
+      "osl_detection": 0.003
+    },
+    {
+      "tau": 0.85,
+      "test_rejection": 0.0003,
+      "osl_detection": 0.0024
+    },
+    {
+      "tau": 0.9,
+      "test_rejection": 0.0003,
+      "osl_detection": 0.0013
+    },
+    {
+      "tau": 0.95,
+      "test_rejection": 0.0003,
+      "osl_detection": 0.0007
+    }
+  ]
+}
