@@ -18,6 +18,20 @@ results/onnx/
 !README.md
 *.tex
 
+# --- PAPER (report/ is the canonical paper - keep tracked) ---
+!report/**
+report/**/*.aux
+report/**/*.bbl
+report/**/*.blg
+report/**/*.fdb_latexmk
+report/**/*.fls
+report/**/*.lof
+report/**/*.lot
+report/**/*.out
+report/**/*.synctex.gz
+report/**/*.toc
+report/**/*.pdf
+
 # --- ONE-OFF / DEV SCRIPTS ---
 test.py
 fix_kd2_table.py

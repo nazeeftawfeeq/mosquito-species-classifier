@@ -1,0 +1,952 @@
+\documentclass[conference,onecolumn]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+%\renewcommand{\baselinestretch}{1.2}
+
+
+\usepackage[T1]{fontenc} 
+\usepackage{xcolor}
+
+\color{black}
+
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{subcaption}
+\usepackage{cleveref} 
+\usepackage{bm}
+\usepackage{placeins}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    filecolor=black,      
+    urlcolor=black,
+    citecolor=black,
+}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{Source-Stratified Ensemble with Two-Stage Knowledge Distillation for Imbalanced Mosquito Species Classification }
+
+\author{
+    \IEEEauthorblockN{
+        Md. Munwar Asef, Reefa Shehnil,
+        Nazeef Tawfeeq Jalal, and Shumaiha Rahman
+    }
+    \IEEEauthorblockA{
+        \textit{North South University, Dhaka, Bangladesh}
+    }
+}
+
+\maketitle
+
+\begin{abstract}
+Mosquito-borne diseases infect over 700 million people annually, yet 
+accurate species identification remains difficult in real-world conditions. Manual identification is slow, expert-dependent, and does not scale to large-scale field surveillance, motivating the need for automated, deployable classification systems. This paper presents a progressive deep learning pipeline for a six-class mosquito species classification using 20,542 images from two very different sources: citizen science field photographs from Mosquito Alert and controlled laboratory captures from AMID V1. The dataset is highly unbalanced, with Anopheles, which is the malaria-carrying genus, having only 84 training images against a 109:1 class imbalance ratio.Four methods were introduced and tested step by step. Focal loss improved CNN models for rare species detection but consistently hurt transformer models, a dependency not previously reported for mosquito datasets. Second, a source-stratified ensemble of three models, each trained on different image domains, achieved 81.2\% Macro F1 and 23.1\% Anopheles recall. Source stratification alone contributed 11.5 percentage points of Anopheles recall, while overall accuracy changed by only 0.1\%, confirming that accuracy alone is misleading under severe class imbalance. Third, the large 62.3M-parameter ensemble was compressed into a 0.3 MB ONNX model using two-stage knowledge distillation, preserving full Anopheles recall with a 2.05$\times$ CPU inference speedup and 57$\times$ fewer parameters than ViT-Base. Fourth, OpenMax open-set recognition was evaluated against 8,261 non-mosquito images, where it underperformed the simpler MSP baseline due to high-dimensional embedding concentration and same-domain out-of-distribution conditions.
+
+\end{abstract}
+
+\begin{IEEEkeywords}
+class imbalance, focal loss, Grad-CAM, knowledge distillation, mosquito classification, open-set recognition, source-stratified ensemble, transfer learning, MobileNetV3, vision transformer, convolutional neural network, domain adaptation, minority-class recall
+\end{IEEEkeywords}
+
+\section{\textbf{Introduction}}
+
+Mosquito-borne diseases are a significant global health problem caused by infected mosquito bites, spreading illnesses such as dengue, malaria, chikungunya, Zika, and West Nile virus. Each year, over 700 million people are infected, and around 700,000 die \cite{b1}. The main driving factors that we can notice for their expansion are the massive changes in climate, urbanization, and poor sanitation. Traditional methods typically identify mosquito species manually, using microscopic analysis, field inspection, or expert observation. This process is inefficient, time-consuming, and dependent to human error. So it makes the process unsuitable for large-scale monitoring. A major challenge with early computational approaches was their inability to generalize well across a variety of real-world capture conditions \cite{b2}. These included varying illumination, smartphone image noise, and imbalanced species distribution in many entomological datasets. These issues meant that the models did not perform well in real-world environments.
+
+
+In this work, we want to classify six mosquito species. They are Aedes aegypti, Aedes albopictus, Aedes japonicus/koreicus, Anopheles, Culex, and Culiseta. These species act as disease vectors, meaning they can transmit various diseases to humans. Aedes mosquitoes are commonly responsible for the transmission of dengue, Zika, and chikungunya. Anopheles, on the other hand, is the main vector of malaria, causing an estimated 249 million cases and 600,000+ deaths each year \cite{b3}.  Culex mosquitoes transmit West Nile virus, which is currently spreading globally \cite{b4}. 
+
+Our problem setting included challenges such as class imbalance, cross-domain generalization, open-set rejection, limited data for rare species, and the need for a lightweight model for real-time field surveillance. To address each of these challenges, we used novel methodological approaches, where each novelty addressed a specific limitation of existing systems.
+
+Previous computational work has also attempted to automate this process. For example, Sauer et al. ~\cite{sauer2024mosquito} developed a shallow CNN that could classify seven Aedes mosquito species and distinguish Aedes from non-Aedes. Their dataset consisted of 1,155 Aedes wing images and 554 non-Aedes wing images collected from Germany. To address the problem of the small dataset, they augmented each training image by 32 times using rotation, shifting, zoom, and cropping. Their custom 4-layer CNN achieved 99\% macro F1 on a binary task and 91\% macro F1 on a harder seven-species multi-class task using RGB images.
+Wang et al. ~\cite{wang2024eggs} developed an AI-based system that can automatically identify and count mosquito eggs from images. They collected 1,729 images from ovitraps set up in a field environment. The Segment Anything Model (SAM) was used for background removal and the images were split into small overlapping tiles. The Faster R-CNN ResNet50 FPN model was trained, which achieved an F1 score of 0.977 for egg detection, with a precision and recall of approximately 0.977.
+Yu et al. ~\cite{yu2024uav} developed a system to identify potential breeding sites of Aedes albopictus using UAV (unmanned aerial vehicle). They collected images of nine types of artificial water containers in a residential area. Breeding site detection and location were performed using the YOLO v7 model, with a recall ranging from 0.97 to 0.99, and F1 score, precision, and mAP all above 0.99.
+
+Ara\'{u}jo et al.~\cite{araujo2024yellowfever} analyzed the performance of AlexNet CNN to identify four sylvatic yellow fever mosquito vectors. Their dataset consisted of 1,343 images, which included full-body, lateral thorax, and pronotum views, and were captured with a smartphone connected to a stereoscope. The study investigated whether classification accuracy varied across different body regions. The model achieved a general accuracy of 94\% when all images were analyzed together. AI-driven identification can effectively
+support the surveillance of tropical disease vectors by
+health services and the general population.
+
+Several limitations remain unaddressed despite the advances we have reviewed.  Most existing mosquito classification systems are trained on single, controlled datasets, so they do not work well in real-world conditions. Prior work rarely addresses cross-domain distribution shift or minority species under severe class imbalance, and the interaction between focal loss and transformer architectures has not been reported for mosquito datasets. None of the reviewed systems addresses the compounding challenges of severe class imbalance, multi-domain distribution shift, and deployment constraints within a unified pipeline.
+
+This study builds a 4-stage system that classifies 6 mosquito species from two different real-world datasets, one with a class imbalance ratio of 243:1. A source-stratified ensemble of DenseNet-121, Swin-Tiny, and ConvNeXT-Tiny is trained with asymmetric per-source weights to exploit the dual-domain structure of the merged dataset. The ensemble is compressed into a 0.3 MB MobileNetV3-Small ONNX model while still keeping Anopheles detection. The system also includes open-set rejection and Grad-CAM for explanation. 
+
+The remainder of this paper is organized as follows. Section~II describes the proposed system, including dataset construction, preprocessing, and applied model architectures. Section~III presents results and discussion across all pipeline phases, including ablation studies and Gradient-weighted Class Activation Mapping visualizations. Section~IV concludes with directions for future work. 
+
+
+\section{\textbf{Proposed System}}
+\subsection{\textbf{Dataset Preparation}}
+
+The proposed system uses two publicly available datasets to construct a multi-domain dataset for mosquito species classification. The first dataset is the Mosquito Alert AI Challenge 2023 \cite{mosquitoalert2023}. This was built up on citizen science photographs taken by ordinary people using their mobile phones. The 10000 real-world images were captured outdoors across various locations, with natural backgrounds, inconsistent lighting, and motion blur.  
+
+The second dataset used is AMID V1 \cite{amid2023} (Automated Mosquito Identification Dataset Version 1.0). Images were taken, and experts were tasked with annotating them. These dataset images were taken in a controlled laboratory, were lit close-up photographs of mosquitoes, and only high-quality ones were selected, cropped using the YOLO model, and resized to 256$\times$256 pixels. This created a much larger domain gap between the two sources, with empirically observed accuracies differing by 3-6 percent per source, uniformly across multiple architectures.
+
+The raw labels were normalized to 6 canonical class identifiers using case-insensitive substring matching. Two special cases were handled: one was images mistakenly identified as mosquitoes, which were routed to a separate open-set partition, and the other was discarding the 42 Armigeres subalbatus images, as they were too few to train to achieve a reliable result.
+
+For dataset construction, Mosquito Alert images were cropped to their bounding box coordinates and resized, while AMID images were resized directly. These were done at two different resolutions: 224×224 for standard training and 512$\times$512 for knowledge distillation, and the Images were saved as JPEGs. In the master manifest, all the preprocessed images were recorded, with columns for filename, unified label, split set, source, crop flag, and original filename.
+
+The two majority classes from our datasets were highly skewed, with Aedes albopictus having 4,612 Mosquito Alert and 15,775 AMID images (3.4:1 ratio); and Culex had 4,563 Mosquito Alert and 6,411 AMID images (1.4:1). This could lead to the model learning source artifacts like the lightning color, background texture, rather than the mosquito morphology. Stratified random sampling was done to undersample the Amid images for those two major classes to match the Mosquito ALERT count. Other minority classes were kept unchanged. A reduced dataset of 20,542 images was created from the original 34,000 images, reducing the class imbalance ratio from 243:1 to 109:1.
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3} % Adds a bit of padding for readability
+\caption{Final Class and Source Distribution}
+\label{table_distribution}
+\centering
+\begin{tabular}{|c|c|c|c|}
+\hline
+\textbf{Class} & \textbf{Mosquito Alert} & \textbf{AMID} & \textbf{Total} \\
+\hline
+Aedes albopictus & 4,612 & 4,612 & 9224 \\
+\hline
+Culex & 4,563 & 4,563 & 9,126\\
+\hline
+Aedes aegypti & 47 & 819 & 866 \\
+\hline
+Culiseta & 622 & 0 & 622 \\
+\hline
+Aedes japonicus koreicus & 429 & 191 & 620 \\
+\hline
+Anopheles & 84 & 0 & 84 \\
+\hline
+\textbf{Total} & \textbf{10,357} & \textbf{10,185} & \textbf{20,542} \\
+\hline
+OSL partition & - & 8,261 & 8,261 \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{\textbf{Data Preprocessing}}
+The dataset is divided into three subsets: one for training, one for validation, and the other for testing, using stratified random sampling (seed = 42). Stratification was performed on the joint class source key to preserve the source distribution within each class across all splits. Two different split ratios are used to ensure that there are at least 26 test samples per class, the threshold below which a single miscalculation can shift per-class recall by more than 4\%. For the rare classes (Culiseta, Aedes japonicus koreicus, and Anopheles), a 60/10/30 allocation is used, while the standard 70/15/15 is used for the remaining classes. These results in 14,245 training, 3,012 validation, and 3,285 test images.
+
+In inference, all images pass through a deterministic evaluation pipeline: the shortest edge is resized to 256 pixels to preserve the aspect ratio, followed by a center crop to 224×224 pixels. Then, images were converted to tensors and normalized using ImageNet statistics(mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225]).
+
+During training, a stochastic augmentation pipeline was applied online during data loading. These included spatial ones, namely RandomResizedCrop (224$\times$224, scale in [0.7, 1.0]), horizontal/vertical flips, and rotation ($\pm30^0$); color ones, namely ColorJitter (B/C/S: 0.3, Hue: 0.05) and GaussianBlur ($\sigma \in [0.1, 1.0]$), and Auto Augment using RandAugment ($n=$2 and $m=$9). Hue perturbation was limited to $\pm5^0$ to preserve taxonomically discriminative banding patterns.
+
+A \textit{WeightedRandomSampler} was used to assign a weight $w_i$ to each training sample to address the 109:1 class imbalance. This strategy equalizes the expected gradient contributions per class per epoch. 
+
+An extended combined mode is utilized for source-stratified ensemble training. Here,  the class weight is multiplied by a per-sample source weight. This approach corrected the class frequency and emphasized a specific target domain. Details of the specific source-weight configurations for each ensemble member are provided in Section II-D.
+
+\subsection{\textbf{Applied Model Architectures}}
+Our applied models included a custom-built CNN, several pretrained convolutional networks, and vision transformers, which created a strong performance baseline.   Comparative classification accuracy was calculated across all the evaluations. All the pretrained models were loaded with ImageNet-1k or ImageNet-21k initialization weights using the timm library (v1.0.26). During fine-tuning, no layer was frozen. The AdamW optimizer \cite{loshchilov2017decoupled} is used with weight decay $1 \times 10^{-4}$ ($1 \times 10^{-2}$ for transformer architectures), a cosine annealing learning rate schedule, and FP16 automatic mixed precision via PyTorch AMP. The evaluation comprised eleven architectures across four design families. During fine-tuning, no layer was frozen. The AdamW optimizer \cite{loshchilov2017decoupled} is used with weight decay $1 \times 10^{-4}$ ($1 \times 10^{-2}$ for transformer architectures), a cosine annealing learning rate schedule, and FP16 automatic mixed precision via PyTorch AMP. The evaluation comprised eleven architectures across four design families.
+
+\begin{figure*}[h] % [h] forces it closer to the text position
+    \centering
+    \includegraphics[width=0.9\textwidth]{Fig_1.png}
+    \caption{Detailed architectural schematic of the custom CNN layers.}
+    \label{fig:cnn_arch}
+\end{figure*}
+
+
+\textbf{Custom CNN:} A convolutional network was trained from scratch with randomly initialized weights. This served as the lower bound for zero-shot transfer learning. Fig.~\ref{fig:cnn_arch} shows the architectural details. The CNN comprises four convolutional blocks with progressively doubled channel depth and halved spatial dimensions. Global average pooling and dropout regularization were incorporated before a six-class linear classification. The model has 0.4M trainable parameters and was optimized with a learning rate of $1 \times 10^{-3}$ and a batch size of 64.
+    
+
+\subsection{\textbf{System Overview}}
+
+The proposed system pipeline, illustrated in Fig.~\ref{fig:Proposed_system_pipeline}, consists of four sequential novelty phases built upon a unified multi-domain dataset and a shared preprocessing framework.
+The Architecture flowchart in Fig.~\ref{fig:architecture_flowchart}, breaks down each pipeline stage into its key components, from data collection and preprocessing through to model evaluation and Grad-CAM explainability.
+
+\begin{figure}[H]
+    \centering
+    % Change \columnwidth to 0.6\columnwidth to make it narrower
+    \includegraphics[width=0.5\columnwidth]{Fig_2.png}
+    \caption{Proposed System Pipeline}
+    \label{fig:Proposed_system_pipeline}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\columnwidth]{Fig_3.png}
+    \caption{System Architecture Flowchart}
+    \label{fig:architecture_flowchart}
+\end{figure}
+
+The pipeline initiates with the data preprocessing detailed in section II-B, which includes resolution standardization and taxonomy normalization. Following data preprocessing,  a manifest-driven PyTorch DataLoader is used to load the images during training. Incorporated with WeightedRandomSampler, the sampler assigns per-sample weights inversely proportional to class frequency. Gradient contributions, which are expected across the 109:1 imbalanced class distribution, are equalized. This phase also includes a stochastic online augmentation pipeline, which helps improve generalization. The training pipeline consisted of five sequential phases:
+
+\begin{itemize}
+  \item \textbf{Phase 1} trains all pre-trained architectures using a standard Cross-Entropy loss. This establishes pre-novelty baselines to set a performance floor.
+
+   \item \textbf{Phase 2}, which is \textbf{N1}, applies Focal Loss  with a focusing parameter of $\gamma = 2.0$ to selected architectures. These target the imbalance at the gradient level.
+
+  \item \textbf{Phase 3, N2,} constructs a Source-Stratified Ensemble to address the two-domain distribution of the merged dataset. Three models are trained with asymmetric HF/AMID source weights, and their softmax outputs are combined using mean averaging
+
+  \item \textbf{Phase 4, N3,} uses the best-performing source-stratified ensemble and transfers its knowledge to a much smaller student Model. First, the ensemble teacher transfers its knowledge to the Focal DenseNet intermediate student, which in turn transfers it to the much smaller MobileNetV3 model. This is followed by INT8 quantization to improve efficiency.
+  
+  \item \textbf{Phase 5, N4, } adds the OpenMax module to the pipeline, which rejects unknown inputs based on per-class Weibull distance thresholds. This is evaluated against the 8,261 non-mosquito OSL partition images.
+
+\end{itemize}
+
+\subsection{\textbf{Key Equations}}
+
+\medskip
+The ensemble prediction over $M$ members is:
+\begin{equation}
+\bm{P_{ens}(y|x) = \frac{1}{M} \sum_{m=1}^{M} P_m(y|x)}
+\end{equation}
+
+\medskip
+The knowledge distillation student loss combines hard-label cross-entropy with a KL divergence term matching the teacher's softened output distribution:
+\begin{equation}
+\bm{\mathcal{L}_{KD} = \alpha \mathcal{L}_{CE}(y, \sigma(z_s)) + \beta T^2 D_{KL}(\sigma(z_t/T) \, \Vert \, \sigma(z_s/T))}
+\end{equation}
+where $\alpha = 0.3$, $\beta = 0.7$, and $T = 4$. Temperature $T > 1$ softens the teacher distribution to amplify inter-class similarity signals.
+
+\medskip
+The OpenMax revised class logit and unknown logit are:
+\begin{equation}
+\bm{\hat{z}_c = z_c(x)\cdot(1 - W_c(\|a(x)-\mu_c\|)), \quad
+\hat{z}_{\text{unknown}} = \sum_{c=1}^{C} z_c(x)\cdot W_c(\|a(x)-\mu_c\|)}
+\end{equation}
+where $a(x)$ is the penultimate activation vector, $\mu_c$ is the per-class Mean Activation Vector, and $W_c(\cdot)$ is the Weibull CDF fitted to the $k{=}20$ largest tail distances of correctly classified training samples for class $c$. An input is rejected as unknown when $\max_c \text{softmax}(\hat{z}_c) < \theta$ for a fixed rejection threshold $\theta = 0.5$.
+
+\section{\textbf{Results and Discussion}}
+
+
+
+The primary metric is \textbf{Macro F1-score}, which weights each class
+equally regardless of frequency. Given the 109:1 imbalance, accuracy
+alone is misleading as the majority-class predictor trivially exceeds
+90\%. Secondary metrics include per-class recall for the three minority
+species (\textit{Anopheles}, \textit{Ae.~japonicus/koreicus},
+\textit{Culiseta}) and per-source accuracy (HF field photographs
+vs.\ AMID laboratory captures).
+
+% -------------------------------------------------------------------------
+\subsection{\textbf{Phase I: Baseline Results Without Augmentation}}
+% -------------------------------------------------------------------------
+Among the eleven architectures evaluated in Table~\ref{tab:noaug_combined}, ViT-Base leads at 74.8\% F1 and 26.9\% Anpheles recall. This confirmed that large-scale pretraining transfers effectively with minimal fine-tuning. Transformers (ViT, ConvNeXT, Swin) clearly outperformed CNNs, all exceeding 72\% F1, while the remaining stayed below 67\%. Anopheles recall was 0\% across four models, emphasizing that attention-based pretraining is essential under severe imbalance.
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Phase I Baseline Performance and Model Complexity: No Augmentation}
+\label{tab:noaug_combined}
+\centering
+\footnotesize
+
+\begin{minipage}[t]{0.58\textwidth}
+ 
+\centering
+\captionof*{table}{(a) Performance (Sorted by Macro F1)}
+\begin{tabular}{|l|c|c|c|c|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Acc} & \textbf{Prec} & \textbf{Rec} &
+\textbf{F1} & \textbf{Anoph R} & \textbf{Japon R} & \textbf{Culis R} \\
+\hline
+Custom CNN$^{\dagger}$  & 84.8 & 62.9 & 56.2 & 57.5 & 0.0  & 23.1 & 49.2 \\
+EfficientNet-B0         & 87.9 & 71.7 & 56.3 & 59.6 & 3.8  & 18.8 & 42.8 \\
+VGG-16                  & 88.8 & 74.3 & 57.1 & 61.5 & 0.0  & 23.1 & 50.8 \\
+BEiT-Base$^{\ddagger}$  & 88.9 & 76.4 & 59.6 & 62.7 & 3.8  & 23.7 & 52.4 \\
+EfficientNet-B2         & 90.3 & 75.8 & 59.9 & 64.0 & 0.0  & 28.0 & 50.8 \\
+ResNet-50               & 89.4 & 80.2 & 61.4 & 66.0 & 11.5 & 30.6 & 56.7 \\
+DenseNet-121            & 90.9 & 73.6 & 62.9 & 66.2 & 0.0  & 34.4 & 65.8 \\
+DeiT-Base$^{\ddagger}$  & 90.6 & 87.2 & 61.8 & 67.0 & 7.7  & 27.4 & 56.7 \\
+Swin-Tiny$^{\ddagger}$  & 91.9 & 82.7 & 67.9 & 72.3 & 15.4 & 43.5 & 69.0 \\
+ConvNeXT-Tiny           & 92.6 & 86.0 & 69.6 & 74.0 & 11.5 & 51.6 & 75.4 \\
+\textbf{ViT-Base}$^{\ddagger}$ & \textbf{91.2} & \textbf{78.5} & \textbf{74.5} &
+  \textbf{74.8} & \textbf{26.9} & \textbf{55.9} & \textbf{87.7} \\
+\hline
+\multicolumn{8}{l}{$^{\dagger}$ Trained from scratch.
+  $^{\ddagger}$ Transformer. All values in \%.} \\
+\end{tabular}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.38\textwidth}
+\centering
+\captionof*{table}{(b) Model Complexity}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Params} & \textbf{Size (MB)} &
+\textbf{s/Ep} \\
+\hline
+Custom CNN$^{\dagger}$  & 0.39M  & 1.6   & 34.1 \\
+EfficientNet-B0         & 4.0M   & 16.1  & 42.4 \\
+VGG-16                  & 134.3M & 537.2 & 108.8 \\
+BEiT-Base$^{\ddagger}$  & 85.8M  & 343.1 & 96.4 \\
+EfficientNet-B2         & 7.7M   & 30.8  & 49.9 \\
+ResNet-50               & 23.5M  & 94.1  & 55.0 \\
+DenseNet-121            & 7.0M   & 27.8  & 57.0 \\
+DeiT-Base$^{\ddagger}$  & 85.8M  & 343.2 & 92.0 \\
+Swin-Tiny$^{\ddagger}$  & 27.5M  & 110.1 & 66.6 \\
+ConvNeXT-Tiny           & 27.8M  & 111.3 & 55.8 \\
+ViT-Base$^{\ddagger}$   & 85.8M  & 343.2 & 90.5 \\
+\hline
+\multicolumn{4}{l}{$^{\dagger}$ No pretrained weights.} \\
+\multicolumn{4}{l}{$^{\ddagger}$ Transformer architecture.} \\
+\end{tabular}
+\end{minipage}
+
+\end{table}
+
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.55\columnwidth]{figures/cm_vit_no_aug}
+\caption{Normalized confusion matrix --- ViT-Base (No Augmentation).}
+\label{fig:cm_vit_noaug}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.48\columnwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/curves_vit_no_aug_loss}
+    \caption{Loss curves --- ViT-Base (No Augmentation).}
+    \label{fig:loss_vit_noaug}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\columnwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/curves_vit_no_aug_acc}
+    \caption{Accuracy curves --- ViT-Base (No Augmentation).}
+    \label{fig:acc_vit_noaug}
+\end{minipage}
+\end{figure}
+
+
+% -------------------------------------------------------------------------
+\subsection{\textbf{Phase I: Baseline Results With Augmentation}}
+% -------------------------------------------------------------------------
+Among the selected architectures, the following three showed the best improvement with augmentation. \textbf{Swin-Tiny} and \textbf{ConvNeXT-Tiny} both lead at 78.8\% F1, with Swin-Tiny leading on Anopheles recall (19.2\%) and ConvNeXT-Tiny on Culiseta (79.7\%). While \textbf{DenseNet-121} trails by 2pp at 76.7\%F1, it offers the best parameter efficiency. 
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Phase I Baseline Performance and Model Complexity: With Augmentation (Selected Models)}
+\label{tab:aug_combined}
+\centering
+\footnotesize
+
+\begin{minipage}[t]{0.60\textwidth}
+\centering
+\captionof*{table}{(a) Performance}
+\begin{tabular}{|l|c|c|c|c|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Acc} & \textbf{Prec} & \textbf{Rec} &
+\textbf{F1} & \textbf{Anoph R} & \textbf{Japon R} & \textbf{Culis R} \\
+\hline
+DenseNet-121            & 94.1          & 84.4          & 73.6          & 76.7          & 11.5          & 65.1 & 80.7 \\
+Swin-Tiny$^{\ddagger}$  & 94.2          & 90.3          & 73.8          & \textbf{78.8} & \textbf{19.2} & 63.4 & 72.7 \\
+\textbf{ConvNeXT-Tiny}  & \textbf{94.6} & \textbf{92.2} & \textbf{74.1} & \textbf{78.8} & 15.4          & 63.4 & \textbf{79.7} \\
+\hline
+\multicolumn{8}{l}{$^{\ddagger}$ Transformer. Bold = best per column. All values in \%.} \\
+\end{tabular}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.36\textwidth}
+\centering
+\captionof*{table}{(b) Model Complexity}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Params} & \textbf{Size (MB)} &
+\textbf{s/Ep} \\
+\hline
+DenseNet-121           & 7.0M  & 27.8  & 59.1 \\
+Swin-Tiny$^{\ddagger}$ & 27.5M & 110.1 & 68.3 \\
+ConvNeXT-Tiny          & 27.8M & 111.3 & 56.2 \\
+\hline
+\multicolumn{4}{l}{$^{\ddagger}$ Transformer architecture.} \\
+\end{tabular}
+\end{minipage}
+
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\columnwidth]{figures/cm_swin_aug}
+\caption{Normalized confusion matrix --- Swin-Tiny (With Augmentation).}
+\label{fig:cm_swin_aug}
+\end{figure}
+
+\begin{figure}[htbp]
+     \centering
+     % First Subfigure: Loss
+     \begin{subfigure}[b]{0.48\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{figures/curves_swin_aug_loss}
+         \caption{Loss curves}
+         \label{fig:loss_swin_aug}
+     \end{subfigure}
+     \hfill % This pushes the two images to the edges
+     % Second Subfigure: Accuracy
+     \begin{subfigure}[b]{0.48\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{figures/curves_swin_aug_acc}
+         \caption{Accuracy curves}
+         \label{fig:acc_swin_aug}
+     \end{subfigure}
+     
+     \caption{Swin-Tiny training metrics (With Augmentation).}
+     \label{fig:swin_metrics}
+\end{figure}
+
+
+% -------------------------------------------------------------------------
+\subsection{\textbf{Focal Loss with Class-Balanced Sampling}}
+% -------------------------------------------------------------------------
+
+Focal loss~\cite{lin2017focal} down-weights well-classified examples
+so that minority-class gradients dominate:
+
+\begin{equation}
+\bm{\text{FL}}(\bm{p_t}) = -(\bm{1} - \bm{p_t})^{\bm{\gamma}} \cdot \log(\bm{p_t}), \quad \bm{\gamma} = \bm{2.0}
+\label{eq:focal}
+\end{equation}
+
+Focal loss is evaluated on two CNNs (DenseNet-121, ConvNeXT-Tiny) and two pure transformers (ViT-Base/16, Swin-Tiny) to test its dependence on the architecture family.
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Cross-Entropy vs.\ Focal Loss (Augmented Training)}
+\label{tab:focal}
+\centering
+\footnotesize
+\begin{tabular}{|l|l|c|c|c|c|c|c|}
+\hline
+\textbf{Family} & \textbf{Model} &
+\textbf{CE F1} & \textbf{Focal F1} & \textbf{$\Delta$F1} &
+\textbf{CE Anoph} & \textbf{Focal Anoph} & \textbf{$\Delta$Anoph} \\
+\hline
+CNN         & DenseNet-121  & 76.7 & \textbf{78.5} & \textbf{+1.8pp} & 11.5 & \textbf{19.2} & \textbf{+7.7pp} \\
+CNN         & ConvNeXT-Tiny & 78.8 & \textbf{79.7} & \textbf{+0.9pp} & 15.4 & \textbf{19.2} & \textbf{+3.8pp} \\
+Transformer & ViT-Base      & 74.8 & 75.1 & $+$0.3pp & 15.4 & 11.5 & $-$3.9pp \\
+Transformer & Swin-Tiny     & 78.8 & 77.4 & $-$1.4pp & 19.2 & 11.5 & $-$7.7pp \\
+\hline
+\multicolumn{8}{l}{\footnotesize All values in \%.} \\
+\end{tabular}
+\end{table}
+
+Focal loss helps CNN-family models (+1.8pp F1, +7.7pp Anopheles recall), but degrades transformer performance. Transformers' self-attention already handles rare cases, so adding focal loss creates a conflicting gradient signal. The best result of Phase II is \textbf{ConvNeXT-Tiny + Focal at 79.7\% F1 with 19.2\% Anopheles recall}.
+
+
+
+% -------------------------------------------------------------------------
+\subsection{\textbf{Source-Stratified Ensemble}}
+% -------------------------------------------------------------------------
+
+\subsubsection{\textbf{Motivation}}
+
+A persistent 3–6 pp accuracy gap was observed across all single models between the HF field photographs and AMID laboratory captures. Reweighting alone cannot close this structural domain shift. As cross-domain examples are too scarce for robust single-model learning, domain-specific specialists were needed to provide complementary confidence signals that improve minority-class calibration.
+
+\subsubsection{\textbf{Ensemble Design}}
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Source-Stratified Ensemble Member Configuration}
+\label{tab:ens_design}
+\centering
+\footnotesize
+\begin{tabular}{|c|l|l|l|l|}
+\hline
+\textbf{Member} & \textbf{Arch.} & \textbf{Loss} &
+\textbf{Src.\ Weights} & \textbf{Role} \\
+\hline
+A & DenseNet-121  & Focal ($\gamma$=2.0) & HF=1.0, AMID=1.0 & Minority calibration \\
+B & Swin-Tiny     & CrossEntropy         & HF=2.0, AMID=0.5 & Field specialist     \\
+C & ConvNeXT-Tiny & CrossEntropy         & HF=0.5, AMID=2.0 & Lab specialist       \\
+\hline
+\multicolumn{5}{l}{\footnotesize All members use combined weighted sampler.} \\
+\end{tabular}
+\end{table}
+
+Member~A uses equal source weights, preserving class-frequency balance
+without source bias. Cross-entropy is used for B and~C because focal
+loss conflicts with source specialization: for an AMID-heavy member,
+HF images are harder, so focal loss silently redirects gradients
+toward HF data, diluting AMID focus. This was confirmed empirically
+by training~C with focal loss, which reduces ensemble Macro F1 by 1.1pp
+and Anopheles recall from 23.1\% to 19.2\%. Inference uses
+mean-softmax over members with no learnable parameters.
+
+
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Source-Stratified Ensemble Results}
+\label{tab:ensemble}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|c|c|c|c|c|c|c|}
+\hline
+\textbf{Configuration} & \textbf{Acc} & \textbf{Prec} & \textbf{Rec} &
+\textbf{F1} & \textbf{Anoph} & \textbf{Japon} & \textbf{Culis} &
+\textbf{HF} & \textbf{AMID} \\
+\hline
+CNXT aug (Ph.I best)   & 94.6          & 92.2          & 74.1          & 78.8          & 15.4          & 63.4          & 79.7          & 92.6          & 96.7 \\
+CNXT focal (Ph.II best)& 94.7          & 89.3          & 75.8          & 79.7          & 19.2          & 68.8          & 81.3          & 93.0          & 96.5 \\
+\textbf{Focal DN121+B+C}& \textbf{95.1} & \textbf{91.7} & \textbf{76.3} & \textbf{81.2} & \textbf{23.1} & \textbf{69.4} & \textbf{78.1} & \textbf{93.0} & \textbf{97.4} \\
+\hline
+\multicolumn{10}{l}{\footnotesize All values in \%. HF/AMID = per-source accuracy.} \\
+\end{tabular}
+\end{table}
+
+The ensemble achieves \textbf{81.2\% Macro F1} and
+\textbf{23.1\% Anopheles recall}, a +2.4pp F1 and +7.7pp Anopheles
+recall gain over the Phase~I best. The HF--AMID accuracy gap
+(93.0\% vs.\ 97.4\%) is not eliminated as source stratification
+targets minority-class calibration, not the domain shift itself.
+
+
+
+
+The ensemble (62.3M parameters, 249.2\,MB) is not deployable on
+resource-constrained devices. Knowledge distillation~\cite{hinton2015distilling} compresses ensemble knowledge into a lightweight student model by matching the ensemble’s soft probability outputs. We use a two-stage distillation pipeline.
+Knowledge distillation starts with the ensemble teaching a DenseNet 121 (7.0M parameters) student. Following that, DenseNet 121 transfers that knowledge to a MobileNetV3 Small student (1.5M parameters and 6.1 MB in size). Learning capacity is preserved by the progressive setup, which prevents a direct jump from 62M parameters to only 1.5M.
+
+\begin{equation}
+\mathcal{L} = \alpha \cdot \text{FL}(\mathbf{s}, y)
+            + \beta \cdot T^{2} \cdot \text{KL}\!\left(
+                \frac{\mathbf{s}}{T} \,\Big\|\, \frac{\mathbf{t}}{T}
+              \right), \quad
+\alpha{=}0.3,\; \beta{=}0.7,\; T{=}4
+\label{eq:kd}
+\end{equation}
+
+
+
+\subsubsection{\textbf{KD Stage 1: Ensemble \texorpdfstring{$\rightarrow$}{to} DenseNet-121}}
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{KD Stage 1: Distilled DenseNet-121 vs.\ Standalone}
+\label{tab:kd_stage1}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|c|c|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Acc} & \textbf{F1} & \textbf{Anoph R} & \textbf{Japon R} &
+\textbf{Culis R} & \textbf{Params} & \textbf{MB} \\
+\hline
+DN121 aug (CE)    & 94.1 & 76.7 & 11.5 & 65.1 & 80.7 & 7.0M & 27.8 \\
+DN121 focal       & 94.1 & 78.5 & 19.2 & 65.1 & 75.4 & 7.0M & 27.8 \\
+\textbf{DN121 KD} & \textbf{93.9} & \textbf{79.3} & \textbf{23.1} & \textbf{70.4} & \textbf{82.4} & \textbf{7.0M} & \textbf{27.8} \\
+\hline
+\multicolumn{8}{l}{\footnotesize All values in \%. Best epoch: 26/30.} \\
+\end{tabular}
+\end{table}
+The distilled DenseNet 121 performs better than its strongest standalone version trained with focal loss at 78.5\% F1. It gains an additional 0.8 percentage points in F1 while keeping the same model size. Anopheles recall increases from 19.2\% to 23.1\%. This matches the full ensemble exactly. Japonicus recall improves by 5.3 percentage points. Culiseta also gains 7.0 percentage points. Both outperform the standalone variants. The ensemble’s soft probability distributions transfer minority class calibration more effectively than focal loss alone. At the same time, the distilled model uses 9$\times$ fewer parameters than the full ensemble.
+
+
+\subsubsection{\textbf{KD Stage 2: DenseNet-121 \texorpdfstring{$\rightarrow$}{to} MobileNetV3-Small}}
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{KD Stage 2: Distilled MobileNetV3-Small vs.\ Standalone}
+\label{tab:kd_stage2}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|c|c|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Acc} & \textbf{F1} & \textbf{Anoph R} & \textbf{Japon R} &
+\textbf{Culis R} & \textbf{Params} & \textbf{MB} \\
+\hline
+MobileNet aug (CE)  & 90.4  & 70.9        & 11.5          & 50.5          & 60.4          & 1.5M  & 6.1   \\
+\textbf{MobileNet KD} & \textbf{91.0} & \textbf{74.1} & \textbf{23.1} & \textbf{62.9} & \textbf{63.1} & \textbf{1.5M}  & \textbf{6.1} \\
+ViT-Base/16 no-aug  & 91.2  & 74.8          & 26.9          & 55.9          & 87.7          & 85.8M & 343.2 \\
+\hline
+\multicolumn{8}{l}{\footnotesize All values in \%. Best epoch: 28/30.} \\
+\end{tabular}
+\end{table}
+
+MobileNetV3Smalls distillation increased from 70.9\% to 74.1\% F1. Anopheles recall rises from 11.5\% to 23.1\%, which matches the full ensemble exactly. Even with 57$\times$ fewer parameters and 56$\times$ less storage (6.1 MB vs 343.2 MB), the distilled model almost matches ViT-Base 16's F1 of 74.8\%. The main tradeoff is Culiseta recall, which drops from 78.1\% to 63.1\%.
+
+\subsubsection{\textbf{Deployment: ONNX Export and INT8 Quantization}}
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Export and Quantization Results}
+\label{tab:export}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Artifact} & \textbf{F1} & \textbf{Anoph R} & \textbf{Size} &
+\textbf{CPU (ms/batch)} \\
+\hline
+FP32 .pth (KD Stage 2) & 74.1 & 23.1 & 6.2\,MB & 233.0 \\
+INT8 .pth (quantized)  & 74.1 & 23.1 & 6.3\,MB & 212.0 (1.10$\times$) \\
+\textbf{ONNX FP32}     & 74.1 & 23.1 & \textbf{0.3\,MB} & \textbf{113.6} (2.05$\times$) \\
+\hline
+\multicolumn{5}{l}{\footnotesize F1 and Anoph R in \%. Batch size = 64.} \\
+\end{tabular}
+\end{table}
+Only the  \texttt{nn.Linear} layers underwent Dynamic INT8 quantization. Due to MobileNetV3-Small's primary reliance on depthwise separable convolutions, quantization yields only a negligible size reduction. With a 1.10$\times$ speedup, accuracy remains unchanged. ONNX becomes the final deployment. Model size is reduced to 0.3MB (830$\times$ smaller than the ensemble) while inference time is 2.05$\times$ from 233.0ms to 113.6ms per batch. It uses the runtime graph optimization, with no accuracy loss. Future work directions include the Convolution-aware quantization.
+
+
+\subsection{\textbf{Open-Set Recognition (N4)}}
+\label{sec:openset}
+% -------------------------------------------------------------------------
+
+\subsubsection{\textbf{Setup}}
+
+Five OOD detection methods are evaluated against 8,261 AMID non-mosquito
+images (OSL set) using the same trained 3-member ensemble without retraining.
+\textbf{MSP}~\cite{Hendrycks2017} scores $1 - \max(\text{softmax})$.
+\textbf{MaxLogit}~\cite{Hendrycks2022} scores $-\max(\text{logit})$, removing
+softmax squashing.
+\textbf{Energy Score}~\cite{Liu2020Energy} scores
+$-T\log\sum_c\exp(z_c/T)$, $T{=}1.0$, aggregating across all logits.
+\textbf{Mahalanobis Distance}~\cite{Lee2018Mahalanobis} fits a tied
+class-conditional Gaussian on penultimate embeddings; PCA with whitening
+first reduces each member's embedding to 128 dimensions to mitigate the
+curse of dimensionality in the 768--1,024 dim spaces.
+\textbf{OpenMax}~\cite{Bendale2016} fits per-class Weibull distributions
+on the 20 largest tail distances from each class Mean Activation Vector,
+fitted on 14,234\,/\,14,245 correctly classified training images; the
+ensemble unknown score is the maximum across all three members.
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Open-Set Recognition: Five-Method Comparison}
+\label{tab:ood_compare}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Method} & \textbf{AUROC} $\uparrow$ & \textbf{FPR95} $\downarrow$ \\
+\hline
+\textbf{MaxLogit}        & \textbf{0.7955} & 0.7218 \\
+Energy Score             & 0.7954          & 0.7215 \\
+MSP (baseline)           & 0.7867          & \textbf{0.7014} \\
+Mahalanobis (PCA 128d)   & 0.7242          & 0.8037 \\
+OpenMax                  & 0.6916          & 0.8447 \\
+\hline
+\multicolumn{3}{l}{\footnotesize $n_{\text{test}}{=}3{,}285$, $n_{\text{OOD}}{=}8{,}261$.
+  Closed-set F1 81.2\%, Anopheles recall 23.1\% unchanged for all methods.} \\
+\end{tabular}
+\end{table}
+
+\subsubsection{\textbf{Analysis}}
+
+Logit-based methods outperform geometry-based ones. MaxLogit and Energy Score lead on AUROC (0.7955 and 0.7954, $+0.9$pp over MSP); their near-identical scores are expected since at $T{=}1.0$ both reduce the softmax squashing that inflates MSP confidence on OOD inputs. MSP nonetheless achieves the best FPR95 (0.7014): at the 95\% OOD-recall operating point, it falsely rejects fewer in-distribution images, reflecting a trade-off between global ranking (AUROC) and high-recall behavior (FPR95).
+
+Mahalanobis and OpenMax both underperform MSP. Two factors explain this.
+\textbf{Same-domain OOD}: the OSL set is drawn from the same AMID laboratory pipeline as half the training data, so non-mosquito images occupy embedding regions adjacent to mosquito clusters --- geometry-based detectors cannot separate them. \textbf{Curse of dimensionality}: even after PCA reduction to 128 dimensions, distance concentration weakens Mahalanobis discrimination. OpenMax compounds this by taking the maximum unknown score across three members, amplifying noise from each Weibull fit.
+
+All FPR95 values exceed 0.70, confirming that same-domain OOD is the
+binding constraint regardless of method complexity. Closed-set performance is fully preserved: Anopheles recall remains 23.1\% and Macro F1 remains 81.2\% across all five methods. Resolving same-domain OOD would require domain-adversarial training~\cite{Ganin2016DANN} or hyperspherical prototype embeddings with an explicit OOD objective; these remain directions for future work.
+
+
+
+% -------------------------------------------------------------------------
+\subsection{\textbf{Grad-CAM Visualizations (Phase VI)}}
+% -------------------------------------------------------------------------
+
+\subsubsection{\textbf{Setup}}
+
+Grad-CAM~\cite{Selvaraju2017} visualizations are generated for all four
+models in the ensemble pipeline: Focal DenseNet-121 (Member~A),
+Swin-Tiny (Member~B), ConvNeXT-Tiny (Member~C), and the
+MobileNetV3-Small KD student. The target layer for each model is the
+final spatial feature extractor before global pooling: the last dense
+block for DenseNet-121, the last window-attention block norm for
+Swin-Tiny (with spatial reshape from $B{\times}H{\times}W{\times}C$ to
+$B{\times}C{\times}H{\times}W$), the last depthwise conv for
+ConvNeXT-Tiny, and the last SE inverted-residual block for
+MobileNetV3. Four classes are visualized: the three minority species
+(\textit{Anopheles}, \textit{Ae.~japonicus/koreicus}, \textit{Culiseta})
+and the majority species \textit{Ae.~albopictus}. The correctly classified test image for each class is selected as a representative example.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\columnwidth]{figures/gradcam_grid}
+\caption{Grad-CAM attention maps across the ensemble pipeline. Rows:
+  four mosquito species (top to bottom --- \textit{Anopheles},
+  \textit{Ae.~japonicus}, \textit{Culiseta}, \textit{Ae.~albopictus}).
+  Columns: original image, Focal DenseNet-121 (Member~A), Swin-Tiny
+  (Member~B), ConvNeXT-Tiny (Member~C), MobileNetV3-Small (KD student).
+  Red regions indicate the highest model attention.}
+\label{fig:gradcam}
+\end{figure}
+
+\subsubsection{\textbf{Findings}}
+
+Fig.~\ref{fig:gradcam} shows three consistent results across all four
+classes.
+
+\textbf{Correct body localization.} We can observe correct body localization. All models consistently focused on the mosquito body for all four species. This means that the models correctly learned to identify the main object, the mosquito body region. We also noticed that no background leakage was observed in the test images. This means that the pipeline did not just use simple shortcuts like background texture or lighting. Rather, it learned true morphological features, which are related to biological structure. 
+
+We noticed \textbf{Complementary ensemble attention.}\ Here, each member model of the ensemble focuses on different spatial regions, which makes mean softmax ensembling more efficient.
+DenseNet-121 (Member A) pays very sharp attention to the thorax–abdomen junction. This region is particularly important because it contains biological features that help distinguish the minority class. That is, Member A is more focused on capturing the main discriminative structure. On the other hand, Swin Tiny (Member B) shows relatively wide attention across the entire body and wing region. 
+
+
+\textbf{KD student preserves spatial reasoning.}\ MobileNetV3-Small produces clearly mosquito-focused heatmaps despite 
+57$\times$ fewer parameters than the ensemble. Activations are slightly 
+more diffuse than the ensemble's, as depthwise separable convolutions 
+spread learned features more broadly across the image, but attention 
+remains correctly centered on the mosquito body. This confirms that knowledge distillation transfers not only classification accuracy, but also the spatial discriminative structure learned by the teacher ensemble. For \textit{Ae.~albopictus}, all four models concentrate on the distinctive white thorax-stripe markings, the primary morphological discriminator for the tiger mosquito species.
+
+
+
+% -------------------------------------------------------------------------
+\subsection{\textbf{Ablation Study}}
+% -------------------------------------------------------------------------
+
+Each ablation isolates a single design decision while holding all other
+variables fixed. Primary metrics are Macro F1 and Anopheles recall, as
+overall accuracy is insufficient under the 109:1 class imbalance present
+in this dataset.
+
+\subsubsection{\textbf{Source Stratification Contribution (N2)}}
+
+To isolate the contribution of source-stratified training, the same three
+model architectures (Focal DenseNet-121, Swin-Tiny, ConvNeXT-Tiny) are
+evaluated with and without source-weighted samplers for Members B and~C.
+The unstratified variant replaces the source-stratified checkpoints with
+standard class-balanced augmented checkpoints, keeping the ensemble
+structure identical.
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Effect of Source Stratification on Ensemble}
+\label{tab:abl_stratification}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+\textbf{Configuration} & \textbf{F1} & \textbf{Anoph R} & \textbf{Japon R} &
+\textbf{Culis R} & \textbf{HF Acc} & \textbf{AMID Acc} \\
+\hline
+Without stratification & 78.7 & 11.5 & 67.2 & 79.1 & 92.7 & 97.6 \\
+\textbf{With stratification (final)} & \textbf{81.2} & \textbf{23.1} & \textbf{69.4} & 78.1 & \textbf{93.0} & 97.4 \\
+\textit{Change} & \textit{+2.5pp} & \textit{+11.5pp} & \textit{+2.2pp} & \textit{$-$1.0pp} & \textit{+0.3pp} & \textit{$-$0.2pp} \\
+\hline
+\multicolumn{7}{l}{\footnotesize All values in \%. Same three architectures; only B/C sampler configuration differs.} \\
+\end{tabular}
+\end{table}
+
+Source stratification adds \textbf{+2.5 percentage points to Macro F1 } and
+\textbf{+11,5 percentage points to Macro F1 }. Without it, Anopheles recall drops to 11.5\%. This matches the standalone augmented baselines even though the same three architectures are used. Overall accuracy barely changes, from 95.0\% to 95.1\%. This shows that accuracy alone hides failure in the minority class under strong imbalance. 
+
+\subsubsection{\textbf{Two-Stage KD Pipeline Necessity (N3)}}
+
+To test whether the intermediate DenseNet-121 step is needed, we compare two setups using the same ensemble teacher and MobileNetV3 Small student. Knowledge is distilled directly from the ensemble to the student. This creates a large 41$\times$ capacity gap, moving from 62.3M to 1.5M parameters in one step. In the second setup, we use the two stage pipeline from the final system. This introduces DenseNet-121 as an intermediate teacher between the ensemble and MobileNetV3 Small.
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{One-Stage vs. Two-Stage Knowledge Distillation}
+\label{tab:abl_kd}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+\textbf{Pipeline} & \textbf{Acc} & \textbf{F1} & \textbf{Anoph R} &
+\textbf{Japon R} & \textbf{Culis R} \\
+\hline
+One-stage (Ensemble $\rightarrow$ MobileNetV3) & 90.0 & 71.2 & 15.4 & 55.4 & 61.5 \\
+\textbf{Two-stage (Ensemble $\rightarrow$ DN121 $\rightarrow$ MobileNetV3)} & \textbf{91.0} & \textbf{74.1} & \textbf{23.1} & \textbf{62.9} & \textbf{63.1} \\
+\hline
+\multicolumn{6}{l}{\footnotesize All values in \%. Both configurations has the same teacher and student. } \\
+\end{tabular}
+\end{table}
+Using two-stage distillation resulted in a \textbf{2.9 percentage point increase in Macro F1} score. Anopheles recall increased from 15.4\% to \textbf{23.1\%} compared to the one-stage baseline. The two setups used the same teacher and student models. The main difference here is the presence of an intermediate DenseNet-121 stage.
+This intermediate stage first reduces the ensemble model by about 9$\times$ compression. A further 4.7$\times$ reduction is applied in the second stage. As a result, instead of a large 41$\times$ compression in one step, the entire process is divided into small learnable steps. This allows the student model to learn knowledge gradually and with less performance degradation. Here, the intermediate DenseNet-121 model acts as a bridge for capacity transfer, which makes knowledge transfer between the large teacher model and the small student model more efficient.
+
+
+\subsubsection{\textbf{Ensemble Member A Loss Function Choice (N2)}}
+
+We kept members B and C fixed with their source-stratified checkpoints. We only modified member A, where we also changed both the architecture and the loss function. We tested different setups for this class-balanced member.
+ 
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Member A Configuration vs. Ensemble Performance}
+\label{tab:abl_member_a}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Member A} & \textbf{Ensemble F1} & \textbf{Anoph R} &
+\textbf{$\Delta$ F1} & \textbf{$\Delta$ Anoph R} \\
+\hline
+None (B$+$C only)                   & 80.8          & 23.1 & baseline        & baseline \\
+ResNet-50 focal                      & 79.7          & 15.4 & $-$1.1pp        & $-$7.7pp \\
+DenseNet-121 CE                      & 80.2          & 19.2 & $-$0.6pp        & $-$3.9pp \\
+\textbf{DenseNet-121 focal (final)}  & \textbf{81.2} & \textbf{23.1} & \textbf{+0.4pp} & \textbf{0pp} \\
+\hline
+\multicolumn{5}{l}{\footnotesize All values in \%. B and C kept fixed with their source-stratified checkpoints in all rows.} \\
+\end{tabular}
+\end{table}
+
+In one setup, focal loss is used with ResNet 50. Using this version, the Anopheles recall of the ensemble decreases from 23.1\% to 15.4\%. This is important because the ResNet 50 model is larger in terms of the number of parameters, with 23.5M parameters compared to 7.0M in the other model. Even though the model is larger, the minority class detection performance is not improved, but rather reduced.
+
+In another setup, cross-entropy is used with DenseNet-121. It performs better than ResNet 50 and is able to recover some minority class performance. This allows the recall to reach 19.2\%. It still does not match the performance of the B and C baseline setups.
+
+
+\subsubsection{\textbf{Cross-Domain Generalisation (N2)}}
+
+To quantify the domain gap between sources, Anopheles and Culiseta are
+excluded (both exist only in HF, making pure cross-domain splits
+impossible), and a 4-class problem is evaluated in both directions
+using ConvNeXT-Tiny with Focal Loss --- the Phase~II best single model.
+Each direction trains on one source and tests on the other, with a
+15\% stratified validation holdout carved from the training source.
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Cross-Domain Generalisation (4-Class, ConvNeXT-Tiny + Focal)}
+\label{tab:abl_crossdomain}
+\centering
+\footnotesize
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+\textbf{Direction} & \textbf{F1} & \textbf{Acc} &
+\textbf{Albop R} & \textbf{Aegypti R} & \textbf{Japon R} & \textbf{Culex R} \\
+\hline
+AMID $\rightarrow$ HF  & 77.3 & 96.3 & \textbf{98.4} & 48.9          & 47.6          & \textbf{99.3} \\
+HF $\rightarrow$ AMID  & 60.0 & 88.0 & 92.7          & \textbf{4.2}  & \textbf{75.9} & 98.8          \\
+\hline
+\multicolumn{7}{l}{\footnotesize All values in \%. 4 classes; Anopheles and Culiseta excluded (HF-only species).} \\
+\end{tabular}
+\end{table}
+
+The two directions differ by \textbf{17.3pp Macro F1} (77.3\% vs.\ 60.0\%),
+confirming an asymmetric domain gap: clean laboratory images generalize
+better to noisy field photographs than the reverse. The majority classes
+(\textit{Ae.~albopictus}, \textit{Culex}) transfer well in both
+directions due to sufficient representation in each source. The critical
+failure is \textit{Ae.~aegypti} in the HF$\,\rightarrow\,$AMID direction
+(4.2\% recall): only 47 HF training images exist for this class against
+819 AMID test images, so the model has never seen enough field-photograph
+variation to generalize to the lab domain. In the reverse direction,
+\textit{Ae.~japonicus/koreicus} also drops to 47.6\% due to the
+visual domain shift despite adequate training samples.
+
+These results directly motivate source merging with stratified training.
+Training on either source alone leaves at least one class with near-zero
+recall on the other domain. By merging both sources and applying
+asymmetric per-source weights, the final system avoids this failure mode
+entirely, achieving 81.2\% Macro F1 on the full 6-class problem ---
+exceeding both cross-domain directions even on their easier 4-class variant.
+
+
+\subsection{\textbf{Consolidated Performance Summary}}
+
+
+\begin{table}[H]
+\renewcommand{\arraystretch}{1.3}
+\caption{Best Model per Phase: Summary Comparison}
+\label{tab:summary}
+\centering
+\footnotesize
+\begin{tabular}{|l|l|c|c|c|c|}
+\hline
+\textbf{Phase} & \textbf{Model} & \textbf{F1} & \textbf{Anoph R} &
+\textbf{Params} & \textbf{Size (MB)} \\
+\hline
+I -- No Aug     & ViT-Base/16                   & 74.8          & 26.9          & 85.8M & 343.2 \\
+I -- Aug        & ConvNeXT-Tiny / Swin-Tiny     & 78.8          & 15.4/19.2     & 27.8M & 111.3 \\
+II -- Focal     & ConvNeXT-Tiny + Focal         & 79.7          & 19.2          & 27.8M & 111.3 \\
+III -- Ensemble & Focal DN121+Swin-B+CNXT-C     & \textbf{81.2} & \textbf{23.1} & 62.3M & 249.2 \\
+IV -- KD S1     & DenseNet-121 (distilled)      & 79.3          & 23.1          & 7.0M  & 27.8  \\
+IV -- KD S2     & MobileNetV3-Small (distilled) & 74.1          & 23.1          & 1.5M  & 6.1   \\
+IV -- Deploy    & MobileNetV3-Small (ONNX)      & 74.1          & 23.1          & 1.5M  & \textbf{0.3} \\
+
+\hline
+\multicolumn{6}{l}{\footnotesize F1 and Anoph R in \%. Phase V (N4): best OOD AUROC 0.7955 (MaxLogit); closed-set metrics unchanged.} \\
+\end{tabular}
+\end{table}
+
+The cumulative improvement from the no-augmentation baseline to the final ensemble is \textbf{+6.4 percentage points Macro F1} (74.8\% $\rightarrow$ 81.2\%) and \textbf{+7.7 percentage points Anopheles recall} compared to the best augmented single model. From here, we can notice that the ensemble approach has brought significant improvements in both the minority class and overall performance.
+ 
+The entire ensemble model has been compressed into a very small 0.3 MB ONNX artifact using the Knowledge Distillation (KD) pipeline. This compressed model was able to retain 74.1\% F1 score and \textbf{23.1\% Anopheles recall}, meaning there was no degradation in minority class performance across the five transformation steps. This shows us that there was no critical performance loss despite model compression.
+ 
+In Phase V, we added open-set rejection using OpenMax. Here, closed-set performance is fully preserved, meaning that known class prediction remains stable as before. out-of-distribution (OOD) detection performance is analyzed separately in Section~\ref{sec:openset}.
+
+
+
+\subsection{\textbf{Comparison With Related Works}}
+
+\begin{table*}[ht]
+\renewcommand{\arraystretch}{1.3}
+\caption{Comparison With Related Works on Mosquito Classification}
+\label{tab:related_comparison}
+\centering
+\footnotesize
+\begin{tabular}{|p{2.0cm}|p{3.2cm}|p{3.2cm}|p{2.8cm}|p{3.2cm}|}
+\hline
+\textbf{Ref.} & \textbf{Dataset} & \textbf{Network} & \textbf{Task} & \textbf{Metrics} \\
+\hline
+~\cite{sauer2024mosquito} &
+1,155 Aedes wing + 554 non-Aedes; lab; balanced &
+Custom 4-layer CNN; 32$\times$ augmentation &
+7 Aedes species; binary Aedes vs.\ non-Aedes &
+F1: 91\% (7-class); 99\% (binary) \\
+\hline
+~\cite{wang2024eggs} &
+1,729 field ovitrap images; \textit{Ae. albopictus}; single species &
+SAM + Faster R-CNN ResNet-50 FPN; tiled crops &
+Automated egg detection and counting &
+F1: 0.977; Prec: 0.977 \\
+\hline
+~\cite{yu2024uav} &
+UAV aerial images; 9 water container types; residential; single species &
+YOLOv7; UAV aerial capture pipeline &
+\textit{Ae. albopictus} breeding site detection &
+Recall: 0.97--0.99; F1 $>$ 0.99; mAP $>$ 0.99 \\
+\hline
+~\cite{araujo2024yellowfever} &
+1,343 images; 4 yellow fever vector species; smartphone + stereoscope &
+AlexNet CNN; full-body, thorax, pronotum views &
+4 yellow fever vectors; 3 body-region views &
+Acc: 94\% (combined views) \\
+\hline
+~\cite{karim2024} &
+Multi-source; 10 mosquito species; controlled + field; non-mosquito OOD; balanced &
+Swin Transformer + MobileViT + Xception; OpenMax + Weibull &
+Multi-species closed-set + open-set rejection &
+Acc: 99.6\%; F1: 0.996 \\
+\hline
+~\cite{lee2023} &
+$\sim$7,000 images; 11 Korean species; color + fluorescence; moderate imbalance &
+Swin Transformer; focal loss; dual-modality fusion &
+11 species classification; rare species handling &
+F1: 97.1\%; Prec: 96.5\% \\
+\hline
+~\cite{dualhead2026} &
+AMID V1 (8 taxa) + Kaggle Aedes; strong imbalance; single lab domain &
+Ensemble of 3 CNNs + Transformer; dual-head 8$\to$2 mapping; focal loss $\gamma$ 1.5--2.5 &
+8-class AMID classification; cross-dataset generalisation &
+Macro F1 on AMID V1; binary F1 on Kaggle Aedes \\
+\hline
+~\cite{gardiner2025} &
+101 Lepidoptera species; GBIF lab + AMI field; lab-to-field domain gap &
+BioCLIP2 $\rightarrow$ ConvNeXt-Tiny via KD; source-stratified training &
+Fine-grained species ID; lab-to-field domain bridging &
+Comparable to teacher; large compute reduction \\
+\hline
+\textbf{Proposed} &
+Mosquito Alert HF 2023 + AMID V1; 20,542 images; 6 species; 8,261 OOD; 109:1 imbalance &
+Source-stratified ensemble (Focal DN121 + Swin-Tiny + ConvNeXT-Tiny); Two-stage KD $\rightarrow$ MobileNetV3-Small (ONNX); OpenMax &
+6-class multi-genus classification; source-stratified ensemble for minority-class recovery  &
+\textbf{Macro F1: 81.2\% (ensemble)}; Acc: 95.1\%; Anoph R: 23.1\%; KD F1: 74.1\% @ 0.3~MB; 2.05× speedup \\
+\hline
+
+\end{tabular}
+\end{table*}
+
+
+
+% -------------------------------------------------------------------------
+\section{\textbf{Conclusions}}
+% ---------------------------------------------------
+This work explains a progressive neural network pipeline to classify mosquito species. Instead of depending on manual identification, using this work, it is possible to classify mosquito species even with a multi-source and imbalanced dataset. Our dataset had severe class imbalance (109:1) and a multi-domain distribution shift. This dataset was created by combining field photographs collected from citizen science and controlled laboratory captures.
+
+We have some important observations. We saw that focal loss behaves differently in different model types. It helps CNN-based models, but consistently degrades the performance of transformer models. While using focal loss in the Swin Tiny model reduces Anopheles recall by 7.7 percentage points. This is especially important because Swin Tiny was the most powerful transformer model without focal loss. This behavior directly influenced the creation of the ensemble design. Another important finding is that splitting the training data by source is the most important factor for rare class recovery. Removing this step reduces Anopheles recall from 23.1% to 11.5%.
+
+Overall accuracy changes only slightly, from 95.0\% to 95.1\%, a difference of $0.1$ percentage points. This shows that accuracy alone is not reliable under a strong imbalance. We also found that direct $41\times$ compression from ensemble to MobileNetV3 reduces Anopheles recall to 15.4\%. Adding an extra step using DenseNet-121 was necessary. It was an intermediate stage that decomposed this into two learnable steps of $9\times$ and $4.7\times$, preserving $23.1\%$ \textit{Anopheles} recall through all compression and export transformations, reaching a final artifact of $0.3$\,MB with a $2.05\times$ CPU inference speedup.
+
+Two limitations are identified. No OOD detection method achieved reliable separation against same-domain non-mosquito images, and a $3\text{--}6\%$ accuracy gap between HF and AMID sources persists. Three strategic directions for future work have been identified: convolution-aware quantization targeting depthwise separable layers of MobileNetV3-Small, domain adaptation via adversarial training or optimal transport to reduce the HF--AMID gap, and hyperspherical prototype embeddings trained with an explicit OOD objective for more reliable open-set rejection in field surveillance systems.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
